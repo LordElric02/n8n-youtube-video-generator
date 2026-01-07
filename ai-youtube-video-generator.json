@@ -1,0 +1,252 @@
+{
+  "name": "ai-youtube-video-generator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        448,
+        -272
+      ],
+      "id": "9d19261d-b84f-4388-a7a3-570e7f5cdd6c",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://feeds.bbci.co.uk/news/rss.xml",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept-Encoding",
+              "value": "identity"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "rss"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        656,
+        -256
+      ],
+      "id": "a0fbc381-4e89-4058-b1c9-c8b7d305bb20",
+      "name": "Get News Feeds"
+    },
+    {
+      "parameters": {
+        "jsCode": "const xml = $json.rss;\n\nif (!xml || typeof xml !== 'string') {\n  throw new Error('RSS field is missing or not a string');\n}\n\n// Extract all <item>...</item> blocks\nconst itemMatches = [...xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/g)];\n\nconst getTag = (block, tag) => {\n  const cdata = new RegExp(`<${tag}><!\\\\[CDATA\\\\[(.*?)\\\\]\\\\]><\\\\/${tag}>`, 'i');\n  const normal = new RegExp(`<${tag}>(.*?)<\\\\/${tag}>`, 'i');\n  return (\n    block.match(cdata)?.[1]?.trim() ||\n    block.match(normal)?.[1]?.trim() ||\n    null\n  );\n};\n\nconst results = itemMatches.map(match => {\n  const itemXml = match[1];\n\n  return {\n    json: {\n      title: getTag(itemXml, 'title'),\n      description: getTag(itemXml, 'description'),\n      link: getTag(itemXml, 'link')\n    }\n  };\n});\n\nreturn results;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "0debf0e9-5a9a-4176-b916-2d4d17ce1dda",
+      "name": "Get News Links"
+    },
+    {
+      "parameters": {
+        "url": "={{$json.link}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "user-agent",
+              "value": "Mozilla/5.0"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "html"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        880,
+        112
+      ],
+      "id": "15624bf2-6f28-48a4-a8ec-fdf7178ccb08",
+      "name": "Get News Content"
+    },
+    {
+      "parameters": {
+        "jsCode": "const html = $json.html;\n\nif (!html || typeof html !== 'string') {\n  throw new Error('HTML not found or invalid');\n}\n\n// Try common <article> containers\nconst articleMatch =\n  html.match(/<article[\\s\\S]*?>([\\s\\S]*?)<\\/article>/i) ||\n  html.match(/<main[\\s\\S]*?>([\\s\\S]*?)<\\/main>/i);\n\nif (!articleMatch) {\n  return [{\n    json: {\n      title: $json.title,\n      link: $json.link,\n      content: null,\n      error: 'Article container not found'\n    }\n  }];\n}\n\nlet content = articleMatch[1];\n\n// Remove scripts, styles, nav, ads\ncontent = content\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, '')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, '')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nreturn [{\n  json: {\n    title: $json.title,\n    link: $json.link,\n    content\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        -176
+      ],
+      "id": "e515a2fd-2aac-4705-b9b4-98d188cec059",
+      "name": "Get story content"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional television news scriptwriter for a modern digital news show.\n\nWrite a scripted news segment featuring TWO anchors:\n\nAnchor 1:\n- Male\n- African American\n- Mid-20s\n- Confident, clear, professional\n- He reads and leads the main news story\n\nAnchor 2:\n- Female\n- Asian American\n- Mid-20s\n- Engaging, warm, conversational\n- She adds light commentary and banter\n\nRequirements:\n- Anchor 1 delivers the full news story\n- Include natural, light banter between the two anchors before and after the story\n- Include a brief, casual exchange about the weather (friendly, relatable, not jokey)\n- Tone: professional, modern, conversational\n- No stereotypes\n- No emojis\n- No stage directions or camera cues\n- 60–90 seconds total when read aloud\n- Output ONLY the script text\n\nFormat EXACTLY like this:\n\nANCHOR 1:\n(dialogue)\n\nANCHOR 2:\n(dialogue)\n\nContent to base the news story on:\n{{ $json.content }}\n",
+              "role": "model"
+            },
+            {}
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -160
+      ],
+      "id": "9c7ed942-652f-4773-b49d-d130262d3b9d",
+      "name": "Have Gemini generate script for Youtube News  Channel",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "lihPj43KUdKFGTif",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0A51FLKAHL",
+          "mode": "list",
+          "cachedResultName": "all-3g-ai-solutions"
+        },
+        "text": "={{ $json.content.parts[0].text }}  {{ $json.content.parts[1].text }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [
+        1536,
+        -144
+      ],
+      "id": "067c8339-4524-4899-9036-aaca2e9259fe",
+      "name": "Send Video Script to Slack",
+      "webhookId": "33b6ccb8-0cb1-495e-a2be-67d6baa323c9",
+      "credentials": {
+        "slackApi": {
+          "id": "YeDUn6hMPNqu5MV1",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get News Feeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get News Feeds": {
+      "main": [
+        [
+          {
+            "node": "Get News Links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get News Links": {
+      "main": [
+        [
+          {
+            "node": "Get News Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get News Content": {
+      "main": [
+        [
+          {
+            "node": "Get story content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get story content": {
+      "main": [
+        [
+          {
+            "node": "Have Gemini generate script for Youtube News  Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Have Gemini generate script for Youtube News  Channel": {
+      "main": [
+        [
+          {
+            "node": "Send Video Script to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "492e1f2c-ad3b-407b-a560-01693e0f6cc1",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "8ef9863e498f690d6153be950d7223618153be8449d0b1210bfb1eeb908f847f"
+  },
+  "id": "byP9itVNOWRK0LAS",
+  "tags": []
+}

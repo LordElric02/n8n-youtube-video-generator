@@ -50,7 +50,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const xml = $json.rss;\n\nif (!xml || typeof xml !== 'string') {\n  throw new Error('RSS field is missing or not a string');\n}\n\n// Extract all <item>...</item> blocks\nconst itemMatches = [...xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/g)];\n\nconst getTag = (block, tag) => {\n  const cdata = new RegExp(`<${tag}><!\\\\[CDATA\\\\[(.*?)\\\\]\\\\]><\\\\/${tag}>`, 'i');\n  const normal = new RegExp(`<${tag}>(.*?)<\\\\/${tag}>`, 'i');\n  return (\n    block.match(cdata)?.[1]?.trim() ||\n    block.match(normal)?.[1]?.trim() ||\n    null\n  );\n};\n\nconst results = itemMatches.map(match => {\n  const itemXml = match[1];\n\n  return {\n    json: {\n      title: getTag(itemXml, 'title'),\n      description: getTag(itemXml, 'description'),\n      link: getTag(itemXml, 'link')\n    }\n  };\n});\n\nreturn results;\n"
+        "jsCode": "const xml = $json.rss;\n\nif (!xml || typeof xml !== 'string') {\n  throw new Error('RSS field is missing or not a string');\n}\n\n// Extract all <item>...</item> blocks\nconst itemMatches = [...xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/g)];\n\nconst getTag = (block, tag) => {\n  const cdata = new RegExp(`<${tag}><!\\\\[CDATA\\\\[(.*?)\\\\]\\\\]><\\\\/${tag}>`, 'i');\n  const normal = new RegExp(`<${tag}>(.*?)<\\\\/${tag}>`, 'i');\n  return (\n    block.match(cdata)?.[1]?.trim() ||\n    block.match(normal)?.[1]?.trim() ||\n    null\n  );\n};\n\nconst results = itemMatches\n  .slice(0, 4) // ✅ ONLY 4 BBC STORIES\n  .map(match => {\n    const itemXml = match[1];\n\n    return {\n      json: {\n        title: getTag(itemXml, 'title'),\n        description: getTag(itemXml, 'description'),\n        link: getTag(itemXml, 'link')\n      }\n    };\n  });\n\nreturn results;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -93,7 +93,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const html = $json.html;\n\nif (!html || typeof html !== 'string') {\n  throw new Error('HTML not found or invalid');\n}\n\n// Try common <article> containers\nconst articleMatch =\n  html.match(/<article[\\s\\S]*?>([\\s\\S]*?)<\\/article>/i) ||\n  html.match(/<main[\\s\\S]*?>([\\s\\S]*?)<\\/main>/i);\n\nif (!articleMatch) {\n  return [{\n    json: {\n      title: $json.title,\n      link: $json.link,\n      content: null,\n      error: 'Article container not found'\n    }\n  }];\n}\n\nlet content = articleMatch[1];\n\n// Remove scripts, styles, nav, ads\ncontent = content\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, '')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, '')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nreturn [{\n  json: {\n    title: $json.title,\n    link: $json.link,\n    content\n  }\n}];\n"
+        "jsCode": "return $input.all().map(item => {\n  const html = item.json.html;\n\n  if (!html || typeof html !== 'string') {\n    return {\n      json: {\n        title: item.json.title,\n        link: item.json.link,\n        content: null,\n        error: 'HTML not found or invalid'\n      }\n    };\n  }\n\n  const articleMatch =\n    html.match(/<article[\\s\\S]*?>([\\s\\S]*?)<\\/article>/i) ||\n    html.match(/<main[\\s\\S]*?>([\\s\\S]*?)<\\/main>/i);\n\n  if (!articleMatch) {\n    return {\n      json: {\n        title: item.json.title,\n        link: item.json.link,\n        content: null,\n        error: 'Article container not found'\n      }\n    };\n  }\n\n  let content = articleMatch[1]\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, '')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, '')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n\n  return {\n    json: {\n      title: item.json.title,\n      link: item.json.link,\n      content\n    }\n  };\n});\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -242,7 +242,7 @@
     "executionOrder": "v1",
     "availableInMCP": false
   },
-  "versionId": "492e1f2c-ad3b-407b-a560-01693e0f6cc1",
+  "versionId": "7ae6d474-7aaa-4d8b-8693-ac5778a8d85f",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "8ef9863e498f690d6153be950d7223618153be8449d0b1210bfb1eeb908f847f"
